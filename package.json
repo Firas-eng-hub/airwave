@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "test": "vitest run",
+    "diagrams": "node scripts/diagrams.ts",
     "icons": "pwa-assets-generator --preset minimal-2023 public/favicon.svg",
     "bench": "node scripts/bench.ts"
   },
