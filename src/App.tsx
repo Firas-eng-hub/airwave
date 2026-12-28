@@ -60,12 +60,15 @@ export function App() {
           {problem && <p className="problem" role="alert">{problem}</p>}
         </div>
 
-        <Inbox messages={messages} />
+        <Inbox messages={messages} onUnlock={air.unlock} />
         <Bars engine={air.engine} live={state !== 'idle'} />
       </main>
 
       <section className="desk" aria-label="Send a message">
-        <Composer busy={!!outgoing || !!incoming} onSend={air.send} />
+        <Composer
+          busy={!!outgoing || !!incoming || air.locking} locking={air.locking}
+          password={air.password} onPassword={air.setPassword} onSend={air.send}
+        />
         <Details last={messages[0]} points={air.points} version={incoming?.done ?? messages.length} report={air.report} />
       </section>
     </div>

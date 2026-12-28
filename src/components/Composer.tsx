@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { MAX_PAYLOAD, type ModeId } from '../modem/params.ts'
+import { SEAL_OVERHEAD, tidyPassword } from '../crypto.ts'
 import { airTime } from '../modem/transmit.ts'
+import { PasswordField } from './PasswordField.tsx'
 
 const PACES: { id: ModeId; name: string; hint: string }[] = [
   { id: 'fast', name: 'Quick', hint: 'phones side by side' },
@@ -12,14 +14,22 @@ const seconds = (s: number) => (s < 10 ? `${s.toFixed(1)} s` : s < 90 ? `${Math.
 
 interface Props {
   busy: boolean
+  locking: boolean
+  password: string
+  onPassword: (value: string) => void
   onSend: (text: string, mode: ModeId, simulated: boolean) => Promise<void>
 }
 
-export function Composer({ busy, onSend }: Props) {
+/** Below this length, someone with a recording could plausibly guess it. */
+const SHORT = 12
+
+export function Composer({ busy, locking, password, onPassword, onSend }: Props) {
   const [text, setText] = useState('')
   const [mode, setMode] = useState<ModeId>('steady')
   const message = text.trim()
-  const size = new TextEncoder().encode(message).length
+  const secret = tidyPassword(password)
+  const words = new TextEncoder().encode(message).length
+  const size = words && words + (secret ? SEAL_OVERHEAD : 0)
   const over = size - MAX_PAYLOAD
   const ready = size > 0 && over <= 0 && !busy
 
@@ -42,6 +52,13 @@ export function Composer({ busy, onSend }: Props) {
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} dir="auto" placeholder="Meet me by the window" />
       </label>
       {over > 0 && <p className="warning" role="alert">Too long by about {over} characters. Split it into two messages.</p>}
+      <PasswordField label="Shared password (optional)" value={password} onChange={onPassword}>
+        {!secret
+          ? 'Without one, anyone nearby running Airwave can read your message.'
+          : secret.length < SHORT
+            ? 'Easy to guess for someone who records the sound. Three or four random words are much stronger.'
+            : 'Messages are locked. Type the same password on the other phone. It is forgotten when you close Airwave.'}
+      </PasswordField>
       <fieldset className="paces">
         <legend>How far is the other phone?</legend>
         {PACES.map((pace) => (
@@ -53,7 +70,7 @@ export function Composer({ busy, onSend }: Props) {
         ))}
       </fieldset>
       <button className="primary" disabled={!ready}>
-        {ready ? `Send with sound, ${seconds(airTime(size, mode))}` : 'Send with sound'}
+        {locking ? 'Locking the message' : ready ? `${secret ? 'Lock and send' : 'Send with sound'}, ${seconds(airTime(size, mode))}` : 'Send with sound'}
       </button>
       <p className="hint">
         Turn this phone’s media volume all the way up. No second phone?{' '}

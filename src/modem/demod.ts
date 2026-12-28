@@ -11,7 +11,7 @@ export type Step =
   | { kind: 'wait' }
   | { kind: 'busy' }
   | { kind: 'reject' }
-  | { kind: 'header'; length: number }
+  | { kind: 'header'; length: number; type: number }
   | { kind: 'lost' }
   | { kind: 'done'; payload: Uint8Array | null; repaired: number; codedBits: number }
 
@@ -21,6 +21,8 @@ export class FrameDemod {
   snrDb = 0
   /** Latest equalised data carriers as x, y pairs, for drawing. */
   points = new Float32Array(0)
+  /** Payload type, once the header has been read. */
+  type = 0
   symbolsDone = 0
   symbolsTotal = 0
   private readonly map: Layout
@@ -189,7 +191,8 @@ export class FrameDemod {
     if (header.steady) this.mode = MODES.steady
     this.plan = this.plan.concat(payloadSchedule(this.mode, payloadSymbols(this.mode, header.length)))
     this.symbolsTotal = this.plan.length
-    return { kind: 'header', length: header.length }
+    this.type = header.type
+    return { kind: 'header', length: header.length, type: header.type }
   }
 
   private finishPayload(): Step {

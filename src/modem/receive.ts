@@ -13,9 +13,9 @@ export interface Reception {
 
 export type ReceiverEvent =
   | { type: 'detected'; mode: ModeId; score: number }
-  | { type: 'incoming'; mode: ModeId; length: number }
+  | { type: 'incoming'; mode: ModeId; length: number; content: number }
   | { type: 'progress'; done: number; total: number; snrDb: number; points: Float32Array }
-  | ({ type: 'message'; payload: Uint8Array } & Reception)
+  | ({ type: 'message'; payload: Uint8Array; content: number } & Reception)
   | ({ type: 'failed'; reason: 'damaged' | 'lost' } & Reception)
   | { type: 'rejected' }
 
@@ -111,7 +111,7 @@ export class Receiver {
       case 'busy':
         break
       case 'header':
-        this.emit({ type: 'incoming', mode, length: step.length })
+        this.emit({ type: 'incoming', mode, length: step.length, content: step.type })
         // The header is trusted now, so audio before the payload can be released.
         this.cursor = Math.max(this.cursor, frame.end - (frame.symbolsTotal - frame.symbolsDone + 1) * (1024 + frame.mode.prefix))
         break
@@ -122,7 +122,7 @@ export class Receiver {
       default: {
         const facts = { mode, snrDb: frame.snrDb, driftPpm: frame.driftPpm }
         if (step.kind === 'done' && step.payload) {
-          this.emit({ type: 'message', payload: step.payload, ...facts, repaired: step.repaired, codedBits: step.codedBits })
+          this.emit({ type: 'message', payload: step.payload, content: frame.type, ...facts, repaired: step.repaired, codedBits: step.codedBits })
         } else {
           const counts = step.kind === 'done' ? { repaired: step.repaired, codedBits: step.codedBits } : { repaired: 0, codedBits: 0 }
           this.emit({ type: 'failed', reason: step.kind === 'done' ? 'damaged' : 'lost', ...facts, ...counts })

@@ -8,7 +8,7 @@ Send text between two phones using only a speaker and a microphone. No internet,
 |---|---|
 | <img src="docs/listening.png" width="260" alt="Blue screen showing a received message"> | <img src="docs/sending.png" width="260" alt="Yellow screen while a message is playing"> |
 
-**Contents:** [Use it](#use-it) · [How it works](#how-it-works) · [The three modes](#the-three-modes) · [Message format](#message-format) · [Offline](#how-it-works-offline) · [Test results](#test-results) · [Limits](#limits) · [Code](#code) · [Run it](#run-it) · [Glossary](#glossary)
+**Contents:** [Use it](#use-it) · [How it works](#how-it-works) · [The three modes](#the-three-modes) · [The shared password](#the-shared-password) · [Message format](#message-format) · [Offline](#how-it-works-offline) · [Test results](#test-results) · [Limits](#limits) · [Code](#code) · [Run it](#run-it) · [Glossary](#glossary)
 
 ## Use it
 
@@ -16,6 +16,8 @@ Send text between two phones using only a speaker and a microphone. No internet,
 2. Switch on airplane mode if you like. Nothing below needs a network.
 3. On one phone, tap **Start listening** and allow the microphone.
 4. On the other, turn the media volume all the way up, type a message and tap **Send with sound**.
+
+To keep a message private, type the same **shared password** on both phones before sending.
 
 Only one phone? Tap **Send it through a simulated room**. The message goes through imaginary echoes and noise, then into the real decoder.
 
@@ -142,6 +144,38 @@ Every mode trades speed for toughness, by repeating bits on more tones and waiti
 
 You only choose a mode when sending. The listener recognises it automatically.
 
+## The shared password
+
+Sound reaches everyone in the room, so without a password anyone running Airwave nearby can read a message. With one, they receive only a locked message.
+
+```mermaid
+flowchart LR
+  P[Shared password] --> K[PBKDF2<br/>600,000 rounds]
+  R[16 random bytes<br/>new for every message] --> K
+  K --> KEY[Key for this message only]
+  KEY --> E[AES-256-GCM]
+  T[Your text] --> E
+  E --> OUT["Random bytes + locked text + 16-byte seal"]
+  OUT --> AIR((Sound))
+```
+
+1. **A fresh key each time.** Random bytes are mixed with the password, so sending the same words twice gives two unrelated sounds.
+2. **Slow on purpose.** Making a key takes 600,000 rounds of hashing. You barely notice it once, but someone guessing passwords pays that price for every guess.
+3. **Sealed.** AES-256-GCM hides the text and adds a seal. A wrong password or a changed byte breaks the seal, and the message stays locked.
+
+The random bytes travel openly with the message, which is safe: they are useless without the password. All the cryptography is the browser's own Web Crypto. Airwave only connects the pieces, in `src/crypto.ts`.
+
+Locking adds 32 bytes. For "hello" that means 1.2 s instead of 0.8 s in Steady, and 3.2 s instead of 1.2 s in Far.
+
+**What it does not protect against**
+
+- **Weak passwords.** Someone can record the sound and try passwords later, for as long as they like. Use three or four random words, and never send the password itself through Airwave.
+- **A password that leaks later.** It opens every recorded message that used it.
+- **Replays.** Someone can play a recording again, and it will open again.
+- **Visible facts.** Anyone listening can tell that a message was sent, when, and how long it is.
+
+The password is kept in memory only and is forgotten when the app closes. This design has not been reviewed by a security professional, so don't rely on it where lives or money are at stake.
+
 ## Message format
 
 ```mermaid
@@ -152,7 +186,7 @@ flowchart LR
 | Header field | Bits | Meaning |
 |---|---|---|
 | Version | 2 | Currently 1 |
-| Type | 3 | 0 is text, the rest are unused |
+| Type | 3 | 0 is text, 1 is text locked with a password, the rest are unused |
 | Pace | 3 | 1 means the payload uses Steady |
 | Length | 16 | Payload size in bytes |
 | CRC-16 | 16 | Protects the header itself |
@@ -215,10 +249,11 @@ Quick fails in echoing rooms at any volume, because the echoes last longer than 
 
 ## Limits
 
-- **Not encrypted.** Anyone nearby running Airwave can receive your message.
+- **Open unless you add a password.** Without one, anyone nearby running Airwave can read your message.
+- **Both phones need a version with passwords.** The first version of Airwave shows a locked message as unreadable characters.
 - **No confirmation.** The sender isn't told whether the message arrived.
 - **One at a time.** Two phones sending together will disturb each other.
-- **2048 bytes per message.** That is about 2000 English letters, or 1000 Arabic ones.
+- **2048 bytes per message.** That is about 2000 English letters, or 1000 Arabic ones. A password uses 32 of those bytes.
 - **The listening screen must stay on.** Airwave asks the phone to keep it awake.
 
 If a message fails, raise the sender's media volume, disconnect headphones, move closer or choose Far. **Copy a test report**, under "See inside the signal", gives the technical details of what the microphone heard.
@@ -253,6 +288,7 @@ Decoding runs in a background thread, so the interface stays smooth. The app tur
 | `src/modem/symbols.ts` | Chirp, training pattern and shuffling order |
 | `src/modem/fft.ts`, `rng.ts` | Fourier transform and repeatable random numbers |
 | `src/modem/room.ts` | The simulated room |
+| `src/crypto.ts` | Locks and unlocks messages with the shared password |
 | `src/audio/` | Microphone, speaker and background thread |
 | `src/useAirwave.ts` | Connects the audio to the interface |
 | `tests/`, `scripts/` | Tests, benchmark and diagram generator |

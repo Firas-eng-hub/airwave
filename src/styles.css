@@ -80,6 +80,14 @@ h2 { font-size: clamp(2.1rem, 9.5vw, 3.4rem); line-height: 1.02; font-weight: 80
 .write { display: grid; gap: 0.4rem; font-weight: 650; }
 textarea { width: 100%; resize: vertical; padding: 0.75rem 0.9rem; border: 2px solid var(--ink); border-radius: 10px; background: #fff; font-weight: 450; font-size: 1.1rem; }
 textarea::placeholder { color: #69729a; }
+.secret { display: grid; gap: 0.4rem; }
+.secret label { font-weight: 650; }
+.secret-box { display: flex; align-items: center; gap: 0.9rem; padding-right: 0.9rem; border: 2px solid currentColor; border-radius: 10px; }
+.secret-box:focus-within { outline: 3px solid currentColor; outline-offset: 3px; }
+.secret-box input { flex: 1; min-width: 0; padding: 0.7rem 0.9rem; border: 0; outline: 0; background: none; font: inherit; font-size: 1.1rem; color: inherit; }
+.locked { display: grid; gap: 0.9rem; justify-items: start; }
+.locked .secret { width: 100%; max-width: 26rem; }
+.locked .secondary:disabled { opacity: 0.6; }
 .paces { border: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
 legend { padding: 0; margin-bottom: 0.5rem; font-weight: 650; }
 .paces label { position: relative; display: grid; align-content: start; gap: 0.1rem; padding: 0.65rem 0.7rem; border: 2px solid var(--line); border-radius: 10px; cursor: pointer; }

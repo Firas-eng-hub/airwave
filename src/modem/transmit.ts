@@ -1,6 +1,6 @@
 import { encode } from './coding.ts'
 import { FFT } from './fft.ts'
-import { buildHeader, headerSymbols, payloadSchedule, payloadSymbols, sealPayload } from './frame.ts'
+import { TEXT, buildHeader, headerSymbols, payloadSchedule, payloadSymbols, sealPayload } from './frame.ts'
 import {
   CARRIERS, CHIRP_GAP, CHIRP_LENGTH, FFT_SIZE, FIRST_BIN, MAX_PAYLOAD, MODES, PEAK, SAMPLE_RATE,
   layout, type Mode, type ModeId,
@@ -71,13 +71,13 @@ function mapBits(coded: Uint8Array, symbols: number, mode: Mode, bits: 1 | 2, sp
 }
 
 /** Encodes a payload as a complete burst of audio samples at 48 kHz. */
-export function modulate(payload: Uint8Array, id: ModeId): Float32Array {
+export function modulate(payload: Uint8Array, id: ModeId, type = TEXT): Float32Array {
   if (payload.length < 1 || payload.length > MAX_PAYLOAD) throw new Error(`Payload must be 1 to ${MAX_PAYLOAD} bytes`)
   const mode = MODES[id]
   const { symbolLength } = layout(mode)
   const training = synthesize(TRAINING_RE, TRAINING_IM, mode)
   const headerCount = headerSymbols(mode)
-  const header = mapBits(encode(buildHeader(payload.length, id === 'steady')), headerCount, mode, 1, mode.headerSpread, 0)
+  const header = mapBits(encode(buildHeader(payload.length, id === 'steady', type)), headerCount, mode, 1, mode.headerSpread, 0)
   const bodyCount = payloadSymbols(mode, payload.length)
   const body = mapBits(encode(sealPayload(payload)), bodyCount, mode, mode.bits, mode.spread, headerCount)
 

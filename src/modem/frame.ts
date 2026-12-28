@@ -2,10 +2,13 @@ import { codedLength, crc16, crc32 } from './coding.ts'
 import { MAX_PAYLOAD, type Mode, layout } from './params.ts'
 
 export const HEADER_BYTES = 5
+/** What the payload is. Receivers must refuse types they don't know. */
+export const TEXT = 0
+export const LOCKED_TEXT = 1
 const VERSION = 1
 
 /** version(2) type(3) pace(3), length(16), CRC(16) */
-export function buildHeader(length: number, steady: boolean, type = 0): Uint8Array {
+export function buildHeader(length: number, steady: boolean, type: number): Uint8Array {
   const h = new Uint8Array(HEADER_BYTES)
   h[0] = (VERSION << 6) | (type << 3) | (steady ? 1 : 0)
   h[1] = length >> 8

@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AudioEngine } from './audio/engine.ts'
+import { seal, tidyPassword, unseal } from './crypto.ts'
+import { LOCKED_TEXT, TEXT } from './modem/frame.ts'
 import type { ModeId } from './modem/params.ts'
 import type { Reception, ReceiverEvent } from './modem/receive.ts'
 
 export interface Message extends Reception {
   id: number
-  text: string
+  /** null while the message is still locked. */
+  text: string | null
+  /** Encrypted bytes, for messages that were sent with a password. */
+  sealed: Uint8Array | null
   at: Date
 }
+
+const decodeText = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 
 export type Listening = 'off' | 'starting' | 'on'
 export interface Incoming { done: number; total: number; length: number; mode: ModeId }
@@ -28,12 +35,29 @@ export function useAirwave() {
   const [incoming, setIncoming] = useState<Incoming | null>(null)
   const [outgoing, setOutgoing] = useState<Outgoing | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
+  const [locking, setLocking] = useState(false)
+  const [password, setPasswordState] = useState('')
+  /** The same password, readable from the audio callbacks. Kept in memory only. */
+  const secret = useRef('')
   const [problem, setProblem] = useState<string | null>(null)
   const points = useRef<Float32Array>(new Float32Array(0))
   const log = useRef<string[]>([])
   const nextId = useRef(1)
 
+  const setPassword = useCallback((value: string) => {
+    secret.current = value
+    setPasswordState(value)
+  }, [])
+
   useEffect(() => {
+    const receive = async (event: Extract<ReceiverEvent, { type: 'message' }>) => {
+      const at = new Date()
+      const sealed = event.content === LOCKED_TEXT ? event.payload : null
+      const plain = sealed ? await unseal(sealed, secret.current).catch(() => null) : event.payload
+      setIncoming(null)
+      setMessages((all) => [{ ...event, id: nextId.current++, text: plain && decodeText(plain), sealed, at }, ...all])
+      navigator.vibrate?.(60)
+    }
     const note = (line: string) => {
       log.current = [...log.current.slice(-39), `${new Date().toISOString().slice(11, 23)} ${line}`]
     }
@@ -54,10 +78,11 @@ export function useAirwave() {
           setIncoming((now) => now && { ...now, done: event.done, total: event.total })
           break
         case 'message':
-          note(`message ${facts(event)}`)
-          setIncoming(null)
-          setMessages((all) => [{ ...event, id: nextId.current++, text: new TextDecoder().decode(event.payload), at: new Date() }, ...all])
-          navigator.vibrate?.(60)
+          note(`message type=${event.content} ${facts(event)}`)
+          if (event.content !== TEXT && event.content !== LOCKED_TEXT) {
+            setIncoming(null)
+            setProblem('That message needs a newer Airwave. Connect to the internet once and reload to update.')
+          } else void receive(event)
           break
         case 'failed':
           note(`failed ${event.reason} ${facts(event)}`)
@@ -121,23 +146,41 @@ export function useAirwave() {
 
   const send = useCallback(async (text: string, mode: ModeId, simulated: boolean) => {
     setProblem(null)
-    const payload = new TextEncoder().encode(text)
+    const plain = new TextEncoder().encode(text)
+    const locked = tidyPassword(secret.current) !== ''
     const begin = (seconds: number) => setOutgoing({ text, seconds, simulated })
     try {
-      await (simulated ? engine.simulate(payload, mode, begin) : engine.send(payload, mode, begin))
+      const ready = engine.prepare()
+      if (locked) setLocking(true)
+      const [payload] = await Promise.all([locked ? seal(plain, secret.current) : plain, ready])
+      setLocking(false)
+      const type = locked ? LOCKED_TEXT : TEXT
+      await (simulated ? engine.simulate(payload, type, mode, begin) : engine.send(payload, type, mode, begin))
     } catch (error) {
       setProblem(`The sound didn’t play: ${(error as Error).message}`)
     } finally {
+      setLocking(false)
       setOutgoing(null)
     }
   }, [engine])
+
+  /** Tries a password on a locked message. Resolves false when it doesn't fit. */
+  const unlock = useCallback(async (message: Message, attempt: string) => {
+    const plain = message.sealed && await unseal(message.sealed, attempt)
+    if (!plain) return false
+    setMessages((all) => all.map((m) => (m.id === message.id ? { ...m, text: decodeText(plain) } : m)))
+    // Replies should be locked too, unless another password is already in use.
+    if (!tidyPassword(secret.current)) setPassword(attempt)
+    return true
+  }, [setPassword])
 
   const report = useCallback(() => JSON.stringify({
     browser: navigator.userAgent, sampleRate: engine.sampleRate, microphone: engine.micSettings, log: log.current,
   }, null, 2), [engine])
 
   return {
-    engine, listening, incoming, outgoing, messages, problem, points, listen, stop, send, report,
+    engine, listening, incoming, outgoing, locking, messages, problem, points, password, setPassword,
+    listen, stop, send, unlock, report,
     cancel: () => engine.stopPlaying(),
   }
 }

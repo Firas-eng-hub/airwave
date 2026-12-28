@@ -82,10 +82,15 @@ export class AudioEngine {
     this.mic = null
   }
 
+  /** Unlocks audio. Call it straight from a tap, before any slow work. */
+  async prepare(): Promise<void> {
+    await this.open()
+  }
+
   /** Plays a message out loud. Resolves when the sound has finished. */
-  async send(payload: Uint8Array, mode: ModeId, onStart: (seconds: number) => void): Promise<void> {
+  async send(payload: Uint8Array, type: number, mode: ModeId, onStart: (seconds: number) => void): Promise<void> {
     const context = await this.open()
-    const wave = modulate(payload, mode)
+    const wave = modulate(payload, mode, type)
     const padded = new Float32Array(wave.length + Math.round(LEAD_IN * SAMPLE_RATE))
     padded.set(wave, padded.length - wave.length)
     this.deafUntil = Infinity
@@ -97,9 +102,9 @@ export class AudioEngine {
   }
 
   /** Runs a message through an imaginary room into our own receiver, in silence. */
-  async simulate(payload: Uint8Array, mode: ModeId, onStart: (seconds: number) => void): Promise<void> {
+  async simulate(payload: Uint8Array, type: number, mode: ModeId, onStart: (seconds: number) => void): Promise<void> {
     const context = await this.open()
-    const heard = room(modulate(payload, mode), {
+    const heard = room(modulate(payload, mode, type), {
       phone: true, rt60: 0.35, echoDb: -8, driftPpm: 40, snrDb: 18, before: 4800, after: 14400, seed: Date.now() & 0xffff,
     })
     await this.play(context, heard, [this.tap!, this.analyser!], onStart)
